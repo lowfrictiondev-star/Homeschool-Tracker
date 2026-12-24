@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, CreditCard, Lock, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { createBillingSession } from '@/lib/billing';
 
 interface SignupFlowProps {
   mode: 'signup' | 'login';
@@ -28,10 +29,6 @@ export function SignupFlow({ mode, onClose, onDone }: SignupFlowProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [cardName, setCardName] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExp, setCardExp] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
 
   const trialEnd = useMemo(() => billingDate(new Date(), 7), []);
 
@@ -78,19 +75,15 @@ export function SignupFlow({ mode, onClose, onDone }: SignupFlowProps) {
     }
   }
 
-  function paymentLooksValid(): boolean {
-    return (
-      cardName.trim().length > 1 &&
-      cardNumber.replace(/\s/g, '').length >= 13 &&
-      /^(0[1-9]|1[0-2])\s*\/\s*\d{2}$/.test(cardExp.trim()) &&
-      /^\d{3,4}$/.test(cardCvc.trim())
-    );
-  }
-
-  function confirmTrial() {
-    // Card details are not stored or charged in this build; the trial
-    // subscription is recorded locally. Real billing requires Stripe setup.
-    setStage('confirm');
+  async function startCheckout() {
+    setError(null);
+    setBusy(true);
+    try {
+      await createBillingSession('checkout');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not start checkout. Please try again.');
+      setBusy(false);
+    }
   }
 
   return (
@@ -167,8 +160,9 @@ export function SignupFlow({ mode, onClose, onDone }: SignupFlowProps) {
               <h2 className="text-2xl font-bold tracking-tight">Payment information</h2>
               <p className="mt-1.5 flex items-start gap-2 text-sm leading-relaxed text-warmgray-600">
                 <ShieldCheck size={17} className="mt-0.5 shrink-0 text-sage-600" />
-                You won't be charged today. Your card is only charged if you keep Homeschool Tracker
-                after your free trial ends.
+                You'll enter your card on Stripe's secure checkout page. You won't be charged
+today — your card is only charged if you keep Homeschool Tracker after your free trial
+ends.
               </p>
             </div>
             <div className="rounded-2xl bg-sage-50 px-4 py-3.5 text-sm">
@@ -181,65 +175,15 @@ export function SignupFlow({ mode, onClose, onDone }: SignupFlowProps) {
                 <span>${PRICE}/month</span>
               </div>
             </div>
-            <div>
-              <label className="label" htmlFor="cc-name">Name on card</label>
-              <input id="cc-name" className="input" autoComplete="cc-name" value={cardName} onChange={(e) => setCardName(e.target.value)} />
-            </div>
-            <div>
-              <label className="label" htmlFor="cc-num">Card number</label>
-              <div className="relative">
-                <CreditCard size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-warmgray-400" />
-                <input
-                  id="cc-num"
-                  className="input !pl-10"
-                  inputMode="numeric"
-                  autoComplete="cc-number"
-                  placeholder="1234 5678 9012 3456"
-                  value={cardNumber}
-                  onChange={(e) =>
-                    setCardNumber(
-                      e.target.value.replace(/[^\d]/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ')
-                    )
-                  }
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label" htmlFor="cc-exp">Expiry</label>
-                <input
-                  id="cc-exp"
-                  className="input"
-                  inputMode="numeric"
-                  autoComplete="cc-exp"
-                  placeholder="MM/YY"
-                  value={cardExp}
-                  onChange={(e) => {
-                    let v = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
-                    if (v.length > 2) v = v.slice(0, 2) + '/' + v.slice(2);
-                    setCardExp(v);
-                  }}
-                />
-              </div>
-              <div>
-                <label className="label" htmlFor="cc-cvc">CVC</label>
-                <input
-                  id="cc-cvc"
-                  className="input"
-                  inputMode="numeric"
-                  autoComplete="cc-csc"
-                  placeholder="123"
-                  value={cardCvc}
-                  onChange={(e) => setCardCvc(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
-                />
-              </div>
-            </div>
             {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-danger">{error}</p>}
-            <button className="btn-primary w-full !py-3" onClick={confirmTrial} disabled={!paymentLooksValid()}>
-              Start my free trial
+            <button className="btn-primary w-full !py-3" onClick={startCheckout} disabled={busy}>
+              <span className="flex items-center justify-center gap-2">
+                <CreditCard size={16} /> {busy ? 'Opening secure checkout…' : 'Add card & start my free trial'}
+              </span>
             </button>
             <p className="flex items-center justify-center gap-1.5 text-xs text-warmgray-500">
-              <Lock size={12} /> Secured and encrypted. Cancel anytime before {prettyDate(trialEnd)} and pay nothing.
+              <Lock size={12} /> Card details are handled by Stripe and never stored in the app.
+Cancel anytime before {prettyDate(trialEnd)} and pay nothing.
             </p>
           </div>
         )}

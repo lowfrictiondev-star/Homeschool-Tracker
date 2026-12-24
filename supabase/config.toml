@@ -1,0 +1,4 @@
+project_id = "homeschool-tracker"
+
+[functions.stripe-billing]
+verify_jwt = true

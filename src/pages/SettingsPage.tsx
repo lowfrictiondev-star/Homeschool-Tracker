@@ -8,6 +8,7 @@ import {
   listStudents, listSubjects, updateSubject, createSubject, reorderSubjects,
   updateFamily, updateStudent,
 } from '@/lib/db';
+import { createBillingSession } from '@/lib/billing';
 import type { Subject, Student, Family } from '@/lib/types';
 import { Sheet } from '@/components/Sheet';
 import { Avatar } from '@/components/Avatar';
@@ -394,23 +395,53 @@ function SubjectsSettings({ subjects, onRefresh }: { subjects: Subject[]; onRefr
 
 function SubscriptionSettings({ family }: { family: Family }) {
   const toast = useToast();
+  const { refreshFamily } = useApp();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(true);
 
   const trialEnds = family.trial_ends_at ? new Date(family.trial_ends_at) : null;
   const isActive = family.subscription_status === 'active';
   const isTrialing = family.subscription_status === 'trialing';
   const canceled = family.subscription_status === 'canceled';
+  const scheduledToCancel = isActive && !family.next_billing_at;
+
+  useEffect(() => {
+    (async () => {
+      try {
+        await createBillingSession('sync');
+        await refreshFamily();
+      } catch {
+        // first sync can legitimately fail before checkout has happened — leave local state
+      } finally {
+        setSyncing(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function cancelSubscription() {
     setBusy(true);
     try {
-      await updateFamily(family.id, { subscription_status: 'canceled' });
+      await createBillingSession('cancel');
+      await refreshFamily();
       toast('success', 'Subscription canceled — no further charges.');
       setCancelOpen(false);
-      window.location.reload();
-    } catch {
-      toast('error', 'Could not cancel the subscription. Please try again.');
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not cancel the subscription. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resumeSubscription() {
+    setBusy(true);
+    try {
+      await createBillingSession('resume');
+      await refreshFamily();
+      toast('success', 'Subscription resumed — billing continues as before.');
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not resume the subscription. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -428,7 +459,13 @@ function SubscriptionSettings({ family }: { family: Family }) {
                   canceled ? 'bg-warmgray-100 text-warmgray-600' : isTrialing ? 'bg-sage-50 text-sage-700' : 'bg-sage-100 text-sage-800'
                 }`}
               >
-                {canceled ? 'Canceled' : isTrialing ? 'Free trial' : <><BadgeCheck size={11} /> Active</>}
+                {canceled
+                  ? 'Canceled'
+                  : scheduledToCancel
+                    ? 'Ends at period close'
+                    : isTrialing
+                      ? 'Free trial'
+                      : <><BadgeCheck size={11} /> Active</>}
               </span>
             </div>
             <p className="mt-2 text-sm text-warmgray-600">${family.subscription_price}/month · one subscription covers all students</p>
@@ -448,11 +485,13 @@ function SubscriptionSettings({ family }: { family: Family }) {
             <dd className="font-semibold">
               {canceled
                 ? 'Canceled — no further billing'
-                : family.next_billing_at
-                  ? new Date(family.next_billing_at + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-                  : trialEnds
-                    ? trialEnds.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-                    : '—'}
+                : scheduledToCancel
+                  ? 'None — subscription ends at period close'
+                  : family.next_billing_at
+                    ? new Date(family.next_billing_at + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+                    : trialEnds
+                      ? trialEnds.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+                      : '—'}
             </dd>
           </div>
           <div className="flex justify-between">
@@ -465,10 +504,17 @@ function SubscriptionSettings({ family }: { family: Family }) {
             ? `You won't be charged until your trial ends. Cancel anytime before then and pay nothing.`
             : canceled
               ? 'Your subscription is canceled. Your records remain safe — resubscribe to continue using the app.'
-              : 'Your subscription renews automatically each month. Cancel anytime; access continues until the end of the billing period.'}
+              : scheduledToCancel
+                ? 'Your subscription will stop renewing at the end of the current billing period. Resume anytime before then to keep billing.'
+                : 'Your subscription renews automatically each month. Cancel anytime; access continues until the end of the billing period.'}
         </p>
-        {!canceled && (
-          <button className="btn-secondary mt-4 text-danger" onClick={() => setCancelOpen(true)}>
+        {scheduledToCancel && (
+          <button className="btn-primary mt-4" onClick={resumeSubscription} disabled={busy}>
+            {busy ? 'Working…' : 'Resume subscription'}
+          </button>
+        )}
+        {!canceled && !scheduledToCancel && (
+          <button className="btn-secondary mt-4 text-danger" onClick={() => setCancelOpen(true)} disabled={busy || syncing}>
             Cancel subscription
           </button>
         )}

@@ -1,0 +1,9 @@
+{
+  "projectId": "73916927",
+  "functions": {
+    "stripe-billing": {
+      "hasChanged": false,
+      "hash": "ed4172dcc9cbffc729d7a67a36d591af452b4fa40762b59175fcd8ada5265054"
+    }
+  }
+}
