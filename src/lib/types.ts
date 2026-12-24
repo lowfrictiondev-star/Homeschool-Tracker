@@ -25,6 +25,7 @@ export interface Family {
   subscription_status: SubscriptionStatus;
   subscription_price: number;
   next_billing_at: string | null;
+  cancel_at_period_end: boolean;
   onboarded: boolean;
   created_at: string;
 }

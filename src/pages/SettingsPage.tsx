@@ -401,12 +401,14 @@ function SubscriptionSettings({ family }: { family: Family }) {
   const isActive = family.subscription_status === 'active';
   const isTrialing = family.subscription_status === 'trialing';
   const canceled = family.subscription_status === 'canceled';
+  const cancelScheduled = family.cancel_at_period_end;
 
   async function cancelSubscription() {
     setBusy(true);
     try {
-      await updateFamily(family.id, { subscription_status: 'canceled' });
-      toast('success', 'Subscription canceled — no further charges.');
+      const { data, error } = await supabase.functions.invoke('cancel-subscription', { body: {} });
+      if (error) throw error;
+      toast('success', data?.cancelAtPeriodEnd ? 'Subscription will end after the current billing period.' : 'Subscription canceled — no further charges.');
       setCancelOpen(false);
       window.location.reload();
     } catch {
@@ -428,7 +430,7 @@ function SubscriptionSettings({ family }: { family: Family }) {
                   canceled ? 'bg-warmgray-100 text-warmgray-600' : isTrialing ? 'bg-sage-50 text-sage-700' : 'bg-sage-100 text-sage-800'
                 }`}
               >
-                {canceled ? 'Canceled' : isTrialing ? 'Free trial' : <><BadgeCheck size={11} /> Active</>}
+                {canceled ? 'Canceled' : cancelScheduled ? 'Canceling' : isTrialing ? 'Free trial' : <><BadgeCheck size={11} /> Active</>}
               </span>
             </div>
             <p className="mt-2 text-sm text-warmgray-600">${family.subscription_price}/month · one subscription covers all students</p>
@@ -444,7 +446,7 @@ function SubscriptionSettings({ family }: { family: Family }) {
             </div>
           )}
           <div className="flex justify-between">
-            <dt className="text-warmgray-500">Next billing date</dt>
+            <dt className="text-warmgray-500">{cancelScheduled ? 'Access through' : 'Next billing date'}</dt>
             <dd className="font-semibold">
               {canceled
                 ? 'Canceled — no further billing'
@@ -461,13 +463,15 @@ function SubscriptionSettings({ family }: { family: Family }) {
           </div>
         </dl>
         <p className="mt-4 rounded-xl bg-cream px-4 py-3 text-xs leading-relaxed text-warmgray-600">
-          {isTrialing
+          {cancelScheduled
+            ? 'Your subscription will not renew. Access continues until the end of the current billing period.'
+            : isTrialing
             ? `You won't be charged until your trial ends. Cancel anytime before then and pay nothing.`
             : canceled
               ? 'Your subscription is canceled. Your records remain safe — resubscribe to continue using the app.'
               : 'Your subscription renews automatically each month. Cancel anytime; access continues until the end of the billing period.'}
         </p>
-        {!canceled && (
+        {!canceled && !cancelScheduled && (
           <button className="btn-secondary mt-4 text-danger" onClick={() => setCancelOpen(true)}>
             Cancel subscription
           </button>
@@ -482,8 +486,8 @@ function SubscriptionSettings({ family }: { family: Family }) {
             <p className="text-sm font-medium">Card on file</p>
             <p className="text-xs text-warmgray-500">
               {family.subscription_status === 'trialing'
-                ? 'Added at signup — first charge on the trial end date'
-                : 'Ending in ••••'}
+                ? 'Added securely through Stripe — first charge after the trial'
+                : 'Payment details are managed securely by Stripe'}
             </p>
           </div>
         </div>
@@ -503,6 +507,7 @@ function SubscriptionSettings({ family }: { family: Family }) {
         confirmLabel="Cancel subscription"
         onCancel={() => setCancelOpen(false)}
         onConfirm={cancelSubscription}
+        busy={busy}
       />
     </div>
   );

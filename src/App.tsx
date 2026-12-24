@@ -9,6 +9,7 @@ import { JournalPage } from '@/pages/JournalPage';
 import { StudentsPage } from '@/pages/StudentsPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { BillingGate } from '@/pages/BillingGate';
 
 function FullScreenLoader() {
   return (
@@ -60,6 +61,7 @@ function Root() {
   if (user && family && !family.onboarded) {
     return <OnboardingGate />;
   }
+  if (user && !family) return <BillingGate />;
   if (user) {
     return <AuthedShell />;
   }

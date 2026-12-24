@@ -185,8 +185,8 @@ export function LandingPage({ onDone }: { onDone: () => void }) {
               Start your free trial
             </button>
             <p className="mt-3 text-center text-xs leading-relaxed text-warmgray-500">
-              Your 7-day trial starts today. If you don't cancel, your subscription begins automatically
-              and your card is charged $9.99 on day 7. Cancel anytime during the trial and pay nothing.
+              Complete secure checkout to start your 7-day trial. Your card is not charged today;
+              the subscription is $9.99/month after the trial. Cancel anytime before then.
             </p>
           </div>
           <div className="mt-6 flex items-center justify-center gap-1.5 text-sm text-warmgray-500">
@@ -244,7 +244,7 @@ function FeatureCard({ icon: Icon, title, text }: { icon: typeof BookOpen; title
 const FAQS = [
   {
     q: 'What happens after the free trial?',
-    a: 'Your 7-day trial starts when you sign up and no payment is collected today. On day 7, your subscription begins automatically at $9.99/month. You can cancel anytime before then from Settings and never be charged.',
+    a: 'Your 7-day trial starts after you complete Stripe checkout. No payment is collected today. On day 7, your subscription begins automatically at $9.99/month. Cancel anytime before then from Settings and never be charged.',
   },
   {
     q: 'How many children can I track?',

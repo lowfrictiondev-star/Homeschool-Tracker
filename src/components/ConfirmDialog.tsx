@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Sheet } from '@/components/Sheet';
 
@@ -10,6 +9,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   destructive?: boolean;
+  busy?: boolean;
 }
 
 export function ConfirmDialog({
@@ -20,6 +20,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   destructive = true,
+  busy = false,
 }: ConfirmDialogProps) {
   return (
     <Sheet open={open} onClose={onCancel} title={title} maxWidth="max-w-sm">
@@ -35,11 +36,11 @@ export function ConfirmDialog({
           <p className="text-sm leading-relaxed text-warmgray-600">{message}</p>
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button className="btn-secondary" onClick={onCancel}>
+          <button className="btn-secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </button>
-          <button className={destructive ? 'btn-danger' : 'btn-primary'} onClick={onConfirm}>
-            {confirmLabel}
+          <button className={destructive ? 'btn-danger' : 'btn-primary'} onClick={onConfirm} disabled={busy}>
+            {busy ? 'Working…' : confirmLabel}
           </button>
         </div>
       </div>

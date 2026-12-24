@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { createStudent, getFamily, seedDefaultSubjects, updateFamily } from '@/lib/db';
+import { createStudent, getFamily, seedDefaultSubjects, updateFamily, uploadPhoto } from '@/lib/db';
 import { GRADE_LEVELS, DEFAULT_SUBJECTS } from '@/lib/types';
 import type { Student } from '@/lib/types';
 import { Avatar } from '@/components/Avatar';
@@ -23,15 +23,31 @@ export function Onboarding({ onDone }: OnboardingProps) {
     return fam.id;
   }
 
-  async function completeStep1(familyName: string, homeschoolName: string, parentName: string, avatarPath: string | null) {
+  async function completeStep1(familyName: string, homeschoolName: string, parentName: string, avatarFile: File | null) {
+    setError(null);
     try {
-      const id = await ensureFamilyId();
-      await updateFamily(id, {
-        family_name: familyName,
-        homeschool_name: homeschoolName || null,
-        parent_name: parentName || null,
-        avatar_url: avatarPath,
-      });
+      const existing = await getFamily();
+      let id: string;
+      if (existing) {
+        id = existing.id;
+        await updateFamily(id, {
+          family_name: familyName,
+          homeschool_name: homeschoolName || null,
+          parent_name: parentName || null,
+        });
+      } else {
+        const { data, error: setupError } = await supabase.functions.invoke('complete-family-setup', {
+          body: { familyName, homeschoolName, parentName },
+        });
+        if (setupError) throw setupError;
+        if (!data?.family?.id) throw new Error(data?.error || 'Family setup could not be completed.');
+        id = data.family.id as string;
+      }
+      setFamilyId(id);
+      if (avatarFile) {
+        const avatarPath = await uploadPhoto(avatarFile, id, 'avatars');
+        await updateFamily(id, { avatar_url: avatarPath });
+      }
       setStep(2);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
@@ -151,27 +167,18 @@ function BookIcon() {
 function FamilyStep({
   onNext,
 }: {
-  onNext: (familyName: string, homeschool: string, parentName: string, avatarPath: string | null) => void;
+  onNext: (familyName: string, homeschool: string, parentName: string, avatarFile: File | null) => Promise<void>;
 }) {
   const [familyName, setFamilyName] = useState('');
   const [homeschoolName, setHomeschoolName] = useState('');
   const [parentName, setParentName] = useState('');
-  const [avatarPath, setAvatarPath] = useState<string | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
 
-  async function handlePhoto(file: File) {
-    setErr(null);
+  async function submit() {
     setSaving(true);
     try {
-      const { uploadPhoto } = await import('@/lib/db');
-      const { getFamily } = await import('@/lib/db');
-      const fam = await getFamily();
-      if (!fam) throw new Error('Family not found');
-      const path = await uploadPhoto(file, fam.id, 'avatars');
-      setAvatarPath(path);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Photo upload failed');
+      await onNext(familyName.trim(), homeschoolName.trim(), parentName.trim(), avatarFile);
     } finally {
       setSaving(false);
     }
@@ -198,25 +205,25 @@ function FamilyStep({
       <div>
         <span className="label">Your profile photo <span className="font-normal text-warmgray-500">(optional)</span></span>
         <div className="flex items-center gap-4">
-          <Avatar storagePath={avatarPath} name={parentName || 'You'} size={56} />
+          <Avatar storagePath={null} name={parentName || 'You'} size={56} />
           <label className="btn-secondary cursor-pointer">
-            {saving ? 'Uploading…' : 'Choose photo'}
+            Choose photo
             <input
               type="file"
               accept="image/*"
               className="hidden"
-              onChange={(e) => e.target.files?.[0] && handlePhoto(e.target.files[0])}
+              onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)}
             />
           </label>
+          {avatarFile && <span className="truncate text-xs text-warmgray-500">{avatarFile.name}</span>}
         </div>
       </div>
-      {err && <p className="text-sm text-danger">{err}</p>}
       <button
         className="btn-primary w-full !py-3"
         disabled={!familyName.trim() || saving}
-        onClick={() => onNext(familyName.trim(), homeschoolName.trim(), parentName.trim(), avatarPath)}
+        onClick={() => void submit()}
       >
-        Continue
+        {saving ? 'Saving…' : 'Continue'}
       </button>
     </div>
   );
