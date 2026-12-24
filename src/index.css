@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream text-charcoal font-sans antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+  @media print {
+    body {
+      background: #ffffff;
+    }
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sage-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sage-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply min-h-[44px];
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-warmgray-100 bg-surface px-4 py-2.5 text-sm font-semibold text-charcoal shadow-sm transition-colors hover:bg-warmgray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply min-h-[44px];
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger disabled:cursor-not-allowed disabled:opacity-50;
+    @apply min-h-[44px];
+  }
+  .input {
+    @apply w-full rounded-xl border border-warmgray-100 bg-surface px-3.5 py-2.5 text-sm text-charcoal placeholder:text-warmgray-400 focus:border-sage-400 focus:outline-none focus:ring-2 focus:ring-sage-200;
+    @apply min-h-[44px];
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-charcoal;
+  }
+  .card {
+    @apply rounded-2xl border border-warmgray-100 bg-surface shadow-card;
+  }
+  .nav-item {
+    @apply flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[11px] font-medium text-warmgray-500 transition-colors;
+  }
+}
+
+/* Print: only the report sheet is visible */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-area {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+  }
+  @page {
+    margin: 18mm;
+  }
+}
