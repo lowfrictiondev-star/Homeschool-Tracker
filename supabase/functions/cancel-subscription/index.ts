@@ -58,3 +58,5 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: 'Could not cancel the subscription. Please try again.' }, 500);
   }
 });
+
+// Deployed as part of the verified billing flow.

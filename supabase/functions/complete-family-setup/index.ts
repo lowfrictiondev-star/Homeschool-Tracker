@@ -90,3 +90,5 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: error instanceof Error ? error.message : 'Family setup could not be completed.' }, 400);
   }
 });
+
+// Deployed as part of the verified billing flow.

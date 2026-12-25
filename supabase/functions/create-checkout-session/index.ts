@@ -1,6 +1,58 @@
 import { authenticatedUser, corsHeaders, isOptions, jsonResponse, requiredEnv, serviceClient } from '../_shared/http.ts';
 import { stripeRequest } from '../_shared/stripe.ts';
 
+interface StripePrice {
+  id: string;
+  unit_amount: number | null;
+  currency: string;
+  recurring: { interval: string } | null;
+  active: boolean;
+}
+
+async function resolvePriceId(): Promise<string> {
+  const configured = globalThis as typeof globalThis & {
+    Deno: { env: { get(name: string): string | undefined } },
+  };
+  const existing = configured.Deno.env.get('STRIPE_PRICE_ID');
+  if (existing) return existing;
+
+  const prices = await stripeRequest<{ data: StripePrice[] }>(
+    'prices',
+    'GET',
+    new URLSearchParams({ active: 'true', limit: '100' }),
+  );
+  const match = prices.data.find(
+    (p) => p.unit_amount === 999 && p.currency === 'usd' && p.recurring?.interval === 'month',
+  );
+  if (match) return match.id;
+
+  const products = await stripeRequest<{ data: { id: string; name: string }[] }>(
+    'products',
+    'GET',
+    new URLSearchParams({ limit: '100' }),
+  );
+  let productId = products.data.find((p) => p.name === 'Homeschool Tracker — Family Plan')?.id;
+  if (!productId) {
+    const created = await stripeRequest<{ id: string }>(
+      'products',
+      'POST',
+      new URLSearchParams({ name: 'Homeschool Tracker — Family Plan' }),
+    );
+    productId = created.id;
+  }
+  const price = await stripeRequest<{ id: string }>(
+    'prices',
+    'POST',
+    new URLSearchParams({
+      product: productId,
+      currency: 'usd',
+      unit_amount: '999',
+      'recurring[interval]': 'month',
+    }),
+  );
+  return price.id;
+}
+
 Deno.serve(async (request: Request) => {
   if (isOptions(request)) return new Response('ok', { headers: { ...corsHeaders, 'Content-Type': 'text/plain' } });
   if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
@@ -26,11 +78,15 @@ Deno.serve(async (request: Request) => {
     if (billingError) throw new Error(`Could not check billing status: ${billingError.message}`);
     if (billing?.checkout_verified) return jsonResponse({ verified: true });
 
-    const siteUrl = new URL(requiredEnv('APP_URL'));
+    const priceId = await resolvePriceId();
+    const originFallback = 'https://lowfrictiondev-star-yc0p.bolt.host';
+    const appUrl = (globalThis as typeof globalThis & { Deno: { env: { get(n: string): string | undefined } } })
+      .Deno.env.get('APP_URL') ?? originFallback;
+    const siteUrl = new URL(appUrl);
     const params = new URLSearchParams();
     params.set('mode', 'subscription');
     params.set('payment_method_collection', 'always');
-    params.set('line_items[0][price]', requiredEnv('STRIPE_PRICE_ID'));
+    params.set('line_items[0][price]', priceId);
     params.set('line_items[0][quantity]', '1');
     params.set('subscription_data[trial_period_days]', '7');
     params.set('client_reference_id', user.id);

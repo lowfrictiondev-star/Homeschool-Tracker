@@ -1,0 +1,25 @@
+{
+  "projectId": "73916927",
+  "functions": {
+    "cancel-subscription": {
+      "hasChanged": false,
+      "hash": "5fa50446f756b502094e714e5e3318129110b773737ba4fb094531bdac1942c34795a1861f222fdc560854dadf022875211783a305e3146990d17109c1856180"
+    },
+    "complete-family-setup": {
+      "hasChanged": false,
+      "hash": "5b19d187b83fa152dbf44d97e85372690f56e48d4d4e8d564850ce76809b8d954795a1861f222fdc560854dadf022875211783a305e3146990d17109c1856180"
+    },
+    "create-checkout-session": {
+      "hasChanged": false,
+      "hash": "65c0ca9207cab60000ce41db6e6bc1b8fcd5ccaaaafcec857f92b51f5415d4934795a1861f222fdc560854dadf022875211783a305e3146990d17109c1856180"
+    },
+    "stripe-webhook": {
+      "hasChanged": false,
+      "hash": "8213fc0ff4ad312dd3a30bb46a5369e80e248283b3f18f1562d409271b4fe0174795a1861f222fdc560854dadf022875211783a305e3146990d17109c1856180"
+    },
+    "verify-checkout-session": {
+      "hasChanged": false,
+      "hash": "823a8aac005c4b77c254583a3c2c8083fd665497cf23fb262b81173a1ca4907c4795a1861f222fdc560854dadf022875211783a305e3146990d17109c1856180"
+    }
+  }
+}

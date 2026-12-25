@@ -60,3 +60,5 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: 'Webhook processing failed; Stripe may retry this event.' }, 500);
   }
 });
+
+// Deployed as part of the verified billing flow.

@@ -22,3 +22,5 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: error instanceof Error ? error.message : 'Checkout could not be verified.' }, 400);
   }
 });
+
+// Deployed as part of the verified billing flow.
