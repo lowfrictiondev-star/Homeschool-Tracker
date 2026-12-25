@@ -23,8 +23,9 @@
 ## Decisions, constraints & rationale
 
 - Auth: email/password per-family accounts; all records scoped to family. Store trial start/expiration dates. Handle credentials only via secure storage — never commit secrets or demo values.
-- Payments resolved: real Stripe billing after trial (user-confirmed). Not yet wired — no Stripe account/credentials connected; app currently records trial/billing dates but never charges. Once Stripe is connected, the card step becomes a secure Stripe payment form, trial converts to a real $9.99/mo subscription on day 7, and Settings cancellation truly stops future charges. User was directed to connect Stripe via the project's Stripe setup flow.
-- One subscription covers all students in a family.
+- Billing: real Stripe billing after trial (user-confirmed); one subscription covers all students in a family. Server functions for billing exist (create/verify checkout session, complete family setup, cancel subscription, webhook) plus a billing migration; not yet deployed.
+- Deploy readiness audit (user asked to deploy server functions only): functions config lists only the webhook — five functions missing entries; webhook must keep no-sign-in-required so Stripe can reach it. Missing secrets: Stripe price ID, app URL for post-checkout redirect, webhook signing secret. Stripe secret key is saved; standard Supabase values are automatic.
+- Newer billing code expects an existing Stripe price ID (`price_...`) rather than creating the $9.99/mo price itself (older code auto-created it) — user was asked which approach to use.
 - Instructional time: totals derived from lesson durations OR manual daily total; explicit choice prevents double-counting.
 - One personal daily note per student per day, saved independently of lessons.
 - Subjects: defaults preloaded during onboarding; custom subjects can be created/renamed/reordered/disabled/restored — never delete historical lesson records.
@@ -35,4 +36,5 @@
 
 - Report export: browser print/Save-as-PDF vs dedicated direct download button — unanswered.
 - Photo storage location preference — unanswered (file storage recommended).
-- Awaiting user to connect Stripe account; billing wiring is the next build task once credentials exist.
+- Stripe: user to answer whether a price ID exists in their Stripe Dashboard or checkout should look up/create the $9.99/mo price automatically.
+- Next build task: add missing functions-config entries and secrets, then deploy all billing functions and verify (responses + unauthenticated requests refused).
