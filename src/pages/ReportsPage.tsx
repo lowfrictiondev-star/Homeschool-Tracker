@@ -39,7 +39,7 @@ export function ReportsPage() {
     lessons: Lesson[];
     notes: JournalNote[];
     photos: (JournalPhoto & { lessonId: string | null; lessonTitle?: string })[];
-    dailyTotals: { entry_date: string; manual_total_minutes: number | null; reported_source: string }[];
+    dailyTotals: { entry_date: string; manual_total_minutes: number | null; reported_source: string; student_id?: string }[];
   }>({ lessons: [], notes: [], photos: [], dailyTotals: [] });
   const [loading, setLoading] = useState(false);
 
@@ -47,23 +47,24 @@ export function ReportsPage() {
     if (!family) return;
     setLoading(true);
     try {
+      const allStudents = await listStudents();
+      setStudents(allStudents);
+
       const studentId = selected !== 'family' ? selected : undefined;
-      const studentIds = studentId ? [studentId] : (await listStudents()).map((s) => s.id);
-      const allLessons = await listLessons({ studentId, startDate: start, endDate: end });
-      const notes = studentId
-        ? await listJournalNotes(studentId, start, end)
-        : (await Promise.all(studentIds.map((id) => listJournalNotes(id, start, end)))).flat();
-      const jrPhotos = (
-        await Promise.all(studentIds.map((id) => listJournalPhotos(id, start, end)))
-      ).flat();
-      const dailyTotals = (
-        await Promise.all(studentIds.map((id) => listDailyTime(id, start, end)))
-      ).flat();
+      const studentIds = studentId ? [studentId] : allStudents.map((s) => s.id);
+
+      const [allLessons, notesResults, photosResults, totalsResults] = await Promise.all([
+        listLessons({ studentId, startDate: start, endDate: end }),
+        Promise.all(studentIds.map((id) => listJournalNotes(id, start, end))),
+        Promise.all(studentIds.map((id) => listJournalPhotos(id, start, end))),
+        Promise.all(studentIds.map((id) => listDailyTime(id, start, end))),
+      ]);
+
       setData({
         lessons: allLessons,
-        notes,
-        photos: jrPhotos.map((p) => ({ ...p, lessonId: null })),
-        dailyTotals,
+        notes: notesResults.flat(),
+        photos: photosResults.flat().map((p) => ({ ...p, lessonId: null })),
+        dailyTotals: totalsResults.flat(),
       });
     } catch {
       toast('error', 'Could not build the report. Please try again.');
@@ -357,9 +358,8 @@ export function periodLabel(period: Period, anchor: string, customStart: string,
 function sumReportedMinutes(
   lessons: Lesson[],
   dailyTotals: { entry_date: string; manual_total_minutes: number | null; reported_source: string; student_id?: string }[],
-  studentsInScope: Student[]
+  studentsInScope: Student[],
 ): number {
-  // Reported total respects each day's reported_source choice where present
   let total = 0;
   const lessonMinutesByStudentDate = new Map<string, number>();
   for (const l of lessons) {
@@ -429,7 +429,6 @@ function ReportPreviewModal({
   const daily = dailyActivity(props.lessons, props.start, props.end);
   const weekly = weeklyTrend(props.lessons, props.start, props.end);
   const monthly = monthlyTrend(props.lessons);
-  const totalMinutes = props.lessons.reduce((acc, l) => acc + (l.duration_minutes ?? 0), 0);
   const singleStudent = props.students.length === 1 ? props.students[0] : null;
 
   const byDate = useMemo(() => {
