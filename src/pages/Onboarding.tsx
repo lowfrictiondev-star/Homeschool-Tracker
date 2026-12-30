@@ -1,13 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { createStudent, getFamily, seedDefaultSubjects, updateFamily, uploadPhoto } from '@/lib/db';
-import { GRADE_LEVELS, DEFAULT_SUBJECTS } from '@/lib/types';
+import {
+  createStudent,
+  createSubject,
+  getFamily,
+  seedDefaultSubjects,
+  updateFamily,
+  uploadPhoto,
+} from '@/lib/db';
+import { DEFAULT_SUBJECTS, GRADE_LEVELS } from '@/lib/types';
 import type { Student } from '@/lib/types';
 import { Avatar } from '@/components/Avatar';
 
 interface OnboardingProps {
   onDone: () => void;
 }
+
+const STEPS = ['Welcome', 'Family', 'Student', 'More students', 'Subjects', 'Done'] as const;
 
 export function Onboarding({ onDone }: OnboardingProps) {
   const [step, setStep] = useState(0);
@@ -23,11 +32,17 @@ export function Onboarding({ onDone }: OnboardingProps) {
     return fam.id;
   }
 
-  async function completeStep1(familyName: string, homeschoolName: string, parentName: string, avatarFile: File | null) {
+  async function completeStep1(
+    familyName: string,
+    homeschoolName: string,
+    parentName: string,
+    avatarFile: File | null,
+  ) {
     setError(null);
     try {
       const existing = await getFamily();
       let id: string;
+
       if (existing) {
         id = existing.id;
         await updateFamily(id, {
@@ -36,25 +51,40 @@ export function Onboarding({ onDone }: OnboardingProps) {
           parent_name: parentName || null,
         });
       } else {
-        const { data, error: setupError } = await supabase.functions.invoke('complete-family-setup', {
-          body: { familyName, homeschoolName, parentName },
-        });
+        const { data, error: setupError } = await supabase.functions.invoke(
+          'complete-family-setup',
+          {
+            body: { familyName, homeschoolName, parentName },
+          },
+        );
         if (setupError) throw setupError;
-        if (!data?.family?.id) throw new Error(data?.error || 'Family setup could not be completed.');
+        if (!data?.family?.id) {
+          throw new Error(data?.error || 'Family setup could not be completed.');
+        }
         id = data.family.id as string;
       }
+
       setFamilyId(id);
+
       if (avatarFile) {
         const avatarPath = await uploadPhoto(avatarFile, id, 'avatars');
         await updateFamily(id, { avatar_url: avatarPath });
       }
+
       setStep(2);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
     }
   }
 
-  async function addStudent(first: string, last: string, grade: string, dob: string, avatarPath: string | null) {
+  async function addStudent(
+    first: string,
+    last: string,
+    grade: string,
+    dob: string,
+    avatarPath: string | null,
+  ) {
+    setError(null);
     try {
       const id = await ensureFamilyId();
       const s = await createStudent({
@@ -67,16 +97,16 @@ export function Onboarding({ onDone }: OnboardingProps) {
         sort_order: students.length,
       });
       setStudents((prev) => [...prev, s]);
-      setStep(4);
+      setStep(3);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
     }
   }
 
   async function finishOnboarding() {
+    setError(null);
     try {
       const id = await ensureFamilyId();
-      await seedDefaultSubjects(id);
       await updateFamily(id, { onboarded: true });
       onDone();
     } catch (e) {
@@ -84,15 +114,19 @@ export function Onboarding({ onDone }: OnboardingProps) {
     }
   }
 
-  if (step >= 5) return null;
-  const steps = ['Welcome', 'Family', 'Student', 'Subjects', 'Done'];
-  const stepNum = step === 0 ? 1 : step === 1 ? 2 : step === 2 ? 3 : step === 3 ? 4 : 5;
+  if (step >= STEPS.length) return null;
+
+  const stepNum = step + 1;
+  const studentSummary =
+    students.length > 0
+      ? `${students.length} student${students.length > 1 ? 's' : ''}`
+      : 'your family';
 
   return (
     <div className="min-h-screen bg-cream">
       <header className="border-b border-warmgray-100 bg-surface">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-5 py-4">
-          {steps.map((label, i) => (
+          {STEPS.map((label, i) => (
             <div key={label} className="flex flex-1 items-center gap-3">
               <div
                 className={`h-1.5 flex-1 rounded-full transition-colors ${
@@ -103,27 +137,46 @@ export function Onboarding({ onDone }: OnboardingProps) {
           ))}
         </div>
         <p className="mx-auto max-w-2xl px-5 pb-3 text-xs font-medium text-warmgray-500">
-          Step {stepNum} of {steps.length} — {steps[step]}
+          Step {stepNum} of {STEPS.length} — {STEPS[step]}
         </p>
       </header>
+
       <main className="mx-auto max-w-2xl px-5 py-8">
         {error && (
-          <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-danger">{error}</div>
+          <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-danger">
+            {error}
+          </div>
         )}
+
         {step === 0 && <WelcomeStep onNext={() => setStep(1)} />}
         {step === 1 && <FamilyStep onNext={completeStep1} />}
-        {step === 2 && <StudentStep onNext={addStudent} onBack={() => setStep(1)} />}
+        {step === 2 && (
+          <StudentStep
+            onNext={addStudent}
+            onBack={() => setStep(students.length > 0 ? 3 : 1)}
+            ensureFamilyId={ensureFamilyId}
+          />
+        )}
         {step === 3 && (
           <MoreStudentsStep
             students={students}
             onAddAnother={() => setStep(2)}
-            onContinue={() => setStep(5)}
+            onContinue={() => setStep(4)}
           />
         )}
-        {step === 4 && <SubjectsStep onNext={() => setStep(6)} onBack={() => setStep(3)} />}
-        {step === 5 && <FinishStep familyName={students[0] ? `${students.length} student${students.length > 1 ? 's' : ''}` : 'your family'} onDone={finishOnboarding} />}
-        {/* step 6 is handled by onDone navigating to dashboard */}
-        {step >= 6 && null}
+        {step === 4 && (
+          <SubjectsStep
+            ensureFamilyId={ensureFamilyId}
+            onNext={() => setStep(5)}
+            onBack={() => setStep(3)}
+          />
+        )}
+        {step === 5 && (
+          <FinishStep
+            summary={studentSummary}
+            onDone={finishOnboarding}
+          />
+        )}
       </main>
     </div>
   );
@@ -157,7 +210,16 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
 
 function BookIcon() {
   return (
-    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="32"
+      height="32"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
     </svg>
   );
@@ -167,7 +229,12 @@ function BookIcon() {
 function FamilyStep({
   onNext,
 }: {
-  onNext: (familyName: string, homeschool: string, parentName: string, avatarFile: File | null) => Promise<void>;
+  onNext: (
+    familyName: string,
+    homeschool: string,
+    parentName: string,
+    avatarFile: File | null,
+  ) => Promise<void>;
 }) {
   const [familyName, setFamilyName] = useState('');
   const [homeschoolName, setHomeschoolName] = useState('');
@@ -191,19 +258,45 @@ function FamilyStep({
         <p className="mt-2 text-sm text-warmgray-600">You can change any of this later in Settings.</p>
       </div>
       <div>
-        <label className="label" htmlFor="fam-name">Family name *</label>
-        <input id="fam-name" className="input" placeholder="e.g. Carter" value={familyName} onChange={(e) => setFamilyName(e.target.value)} />
+        <label className="label" htmlFor="fam-name">
+          Family name *
+        </label>
+        <input
+          id="fam-name"
+          className="input"
+          placeholder="e.g. Carter"
+          value={familyName}
+          onChange={(e) => setFamilyName(e.target.value)}
+        />
       </div>
       <div>
-        <label className="label" htmlFor="hs-name">Homeschool name <span className="font-normal text-warmgray-500">(optional)</span></label>
-        <input id="hs-name" className="input" placeholder="e.g. Creekhaven Academy" value={homeschoolName} onChange={(e) => setHomeschoolName(e.target.value)} />
+        <label className="label" htmlFor="hs-name">
+          Homeschool name <span className="font-normal text-warmgray-500">(optional)</span>
+        </label>
+        <input
+          id="hs-name"
+          className="input"
+          placeholder="e.g. Creekhaven Academy"
+          value={homeschoolName}
+          onChange={(e) => setHomeschoolName(e.target.value)}
+        />
       </div>
       <div>
-        <label className="label" htmlFor="parent-name">Parent / display name <span className="font-normal text-warmgray-500">(optional)</span></label>
-        <input id="parent-name" className="input" placeholder="e.g. Sarah" value={parentName} onChange={(e) => setParentName(e.target.value)} />
+        <label className="label" htmlFor="parent-name">
+          Parent / display name <span className="font-normal text-warmgray-500">(optional)</span>
+        </label>
+        <input
+          id="parent-name"
+          className="input"
+          placeholder="e.g. Sarah"
+          value={parentName}
+          onChange={(e) => setParentName(e.target.value)}
+        />
       </div>
       <div>
-        <span className="label">Your profile photo <span className="font-normal text-warmgray-500">(optional)</span></span>
+        <span className="label">
+          Your profile photo <span className="font-normal text-warmgray-500">(optional)</span>
+        </span>
         <div className="flex items-center gap-4">
           <Avatar storagePath={null} name={parentName || 'You'} size={56} />
           <label className="btn-secondary cursor-pointer">
@@ -233,29 +326,46 @@ function FamilyStep({
 function StudentStep({
   onNext,
   onBack,
+  ensureFamilyId,
 }: {
-  onNext: (first: string, last: string, grade: string, dob: string, avatarPath: string | null) => void;
+  onNext: (
+    first: string,
+    last: string,
+    grade: string,
+    dob: string,
+    avatarPath: string | null,
+  ) => Promise<void>;
   onBack: () => void;
+  ensureFamilyId: () => Promise<string>;
 }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [grade, setGrade] = useState('');
   const [dob, setDob] = useState('');
   const [avatarPath, setAvatarPath] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   async function handlePhoto(file: File) {
     setErr(null);
-    setSaving(true);
+    setUploading(true);
     try {
-      const { uploadPhoto, getFamily } = await import('@/lib/db');
-      const fam = await getFamily();
-      if (!fam) throw new Error('Family not found');
-      const path = await uploadPhoto(file, fam.id, 'avatars');
+      const famId = await ensureFamilyId();
+      const path = await uploadPhoto(file, famId, 'avatars');
       setAvatarPath(path);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Photo upload failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function submit() {
+    setErr(null);
+    setSaving(true);
+    try {
+      await onNext(firstName.trim(), lastName.trim(), grade, dob, avatarPath);
     } finally {
       setSaving(false);
     }
@@ -264,56 +374,94 @@ function StudentStep({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Add your first student</h1>
-        <p className="mt-2 text-sm text-warmgray-600">Only the first name is required — everything else is optional.</p>
+        <h1 className="text-2xl font-bold tracking-tight">Add your student</h1>
+        <p className="mt-2 text-sm text-warmgray-600">
+          Only the first name is required — everything else is optional.
+        </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="label" htmlFor="s-first">First name *</label>
-          <input id="s-first" className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+          <label className="label" htmlFor="s-first">
+            First name *
+          </label>
+          <input
+            id="s-first"
+            className="input"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+          />
         </div>
         <div>
-          <label className="label" htmlFor="s-last">Last name <span className="font-normal text-warmgray-500">(optional)</span></label>
-          <input id="s-last" className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          <label className="label" htmlFor="s-last">
+            Last name <span className="font-normal text-warmgray-500">(optional)</span>
+          </label>
+          <input
+            id="s-last"
+            className="input"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+          />
         </div>
         <div>
-          <label className="label" htmlFor="s-grade">Grade level <span className="font-normal text-warmgray-500">(optional)</span></label>
-          <select id="s-grade" className="input" value={grade} onChange={(e) => setGrade(e.target.value)}>
+          <label className="label" htmlFor="s-grade">
+            Grade level <span className="font-normal text-warmgray-500">(optional)</span>
+          </label>
+          <select
+            id="s-grade"
+            className="input"
+            value={grade}
+            onChange={(e) => setGrade(e.target.value)}
+          >
             <option value="">Select grade…</option>
             {GRADE_LEVELS.map((g) => (
-              <option key={g} value={g}>{g}</option>
+              <option key={g} value={g}>
+                {g}
+              </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="s-dob">Date of birth <span className="font-normal text-warmgray-500">(optional)</span></label>
-          <input id="s-dob" type="date" className="input" value={dob} onChange={(e) => setDob(e.target.value)} />
+          <label className="label" htmlFor="s-dob">
+            Date of birth <span className="font-normal text-warmgray-500">(optional)</span>
+          </label>
+          <input
+            id="s-dob"
+            type="date"
+            className="input"
+            value={dob}
+            onChange={(e) => setDob(e.target.value)}
+          />
         </div>
       </div>
       <div>
-        <span className="label">Student photo <span className="font-normal text-warmgray-500">(optional)</span></span>
+        <span className="label">
+          Student photo <span className="font-normal text-warmgray-500">(optional)</span>
+        </span>
         <div className="flex items-center gap-4">
           <Avatar storagePath={avatarPath} name={firstName || 'Student'} size={56} />
           <label className="btn-secondary cursor-pointer">
-            {saving ? 'Uploading…' : 'Choose photo'}
+            {uploading ? 'Uploading…' : 'Choose photo'}
             <input
               type="file"
               accept="image/*"
               className="hidden"
-              onChange={(e) => e.target.files?.[0] && handlePhoto(e.target.files[0])}
+              disabled={uploading || saving}
+              onChange={(e) => e.target.files?.[0] && void handlePhoto(e.target.files[0])}
             />
           </label>
         </div>
       </div>
       {err && <p className="text-sm text-danger">{err}</p>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-        <button className="btn-secondary" onClick={onBack}>Back</button>
+        <button className="btn-secondary" onClick={onBack} disabled={saving || uploading}>
+          Back
+        </button>
         <button
           className="btn-primary"
-          disabled={!firstName.trim() || saving}
-          onClick={() => onNext(firstName.trim(), lastName.trim(), grade, dob, avatarPath)}
+          disabled={!firstName.trim() || saving || uploading}
+          onClick={() => void submit()}
         >
-          Continue
+          {saving ? 'Saving…' : 'Continue'}
         </button>
       </div>
     </div>
@@ -344,7 +492,9 @@ function MoreStudentsStep({
           <div key={s.id} className="card flex items-center gap-3 px-4 py-3">
             <Avatar storagePath={s.avatar_url} name={s.first_name} size={40} />
             <div>
-              <p className="text-sm font-semibold">{s.first_name} {s.last_name ?? ''}</p>
+              <p className="text-sm font-semibold">
+                {s.first_name} {s.last_name ?? ''}
+              </p>
               <p className="text-xs text-warmgray-500">{s.grade_level ?? 'No grade set'}</p>
             </div>
           </div>
@@ -363,7 +513,15 @@ function MoreStudentsStep({
 }
 
 /* ── Step 4: Subjects ──────────────────────────────────── */
-function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
+function SubjectsStep({
+  ensureFamilyId,
+  onNext,
+  onBack,
+}: {
+  ensureFamilyId: () => Promise<string>;
+  onNext: () => void;
+  onBack: () => void;
+}) {
   const [selected, setSelected] = useState<string[]>(DEFAULT_SUBJECTS);
   const [custom, setCustom] = useState('');
   const [customList, setCustomList] = useState<string[]>([]);
@@ -371,21 +529,21 @@ function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => vo
   const [err, setErr] = useState<string | null>(null);
 
   function toggle(name: string) {
-    setSelected((prev) => (prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]));
+    setSelected((prev) =>
+      prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name],
+    );
   }
 
   async function save() {
     setSaving(true);
     setErr(null);
     try {
-      const { getFamily, seedDefaultSubjects, createSubject } = await import('@/lib/db');
-      const fam = await getFamily();
-      if (!fam) throw new Error('Family not found');
-      await seedDefaultSubjects(fam.id);
-      for (const name of customList) {
-        await createSubject(fam.id, name, DEFAULT_SUBJECTS.length + customList.indexOf(name));
+      const famId = await ensureFamilyId();
+      await seedDefaultSubjects(famId);
+      for (const [idx, name] of customList.entries()) {
+        await createSubject(famId, name, DEFAULT_SUBJECTS.length + idx);
       }
-      void selected; // selection is informational; all defaults are seeded and can be disabled later
+      void selected;
       onNext();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Something went wrong');
@@ -409,7 +567,7 @@ function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => vo
             type="button"
             onClick={() => toggle(name)}
             aria-pressed={selected.includes(name)}
-            className={`rounded-xl border px-3.5 py-3 text-left text-sm font-medium transition-colors min-h-[44px] ${
+            className={`min-h-[44px] rounded-xl border px-3.5 py-3 text-left text-sm font-medium transition-colors ${
               selected.includes(name)
                 ? 'border-sage-400 bg-sage-50 text-sage-800'
                 : 'border-warmgray-100 bg-surface text-warmgray-600 hover:bg-warmgray-50'
@@ -420,7 +578,9 @@ function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => vo
         ))}
       </div>
       <div>
-        <label className="label" htmlFor="custom-subj">Add a custom subject <span className="font-normal text-warmgray-500">(optional)</span></label>
+        <label className="label" htmlFor="custom-subj">
+          Add a custom subject <span className="font-normal text-warmgray-500">(optional)</span>
+        </label>
         <div className="flex gap-2">
           <input
             id="custom-subj"
@@ -452,11 +612,12 @@ function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => vo
           <div className="mt-3 flex flex-wrap gap-2">
             {customList.map((name, i) => (
               <span
-                key={name + i}
+                key={`${name}-${i}`}
                 className="inline-flex items-center gap-1.5 rounded-full bg-sage-50 px-3 py-1.5 text-xs font-medium text-sage-800"
               >
                 {name}
                 <button
+                  type="button"
                   aria-label={`Remove ${name}`}
                   className="text-sage-600 hover:text-sage-800"
                   onClick={() => setCustomList((l) => l.filter((_, idx) => idx !== i))}
@@ -470,8 +631,10 @@ function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => vo
       </div>
       {err && <p className="text-sm text-danger">{err}</p>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-        <button className="btn-secondary" onClick={onBack}>Back</button>
-        <button className="btn-primary" onClick={save} disabled={saving}>
+        <button className="btn-secondary" onClick={onBack} disabled={saving}>
+          Back
+        </button>
+        <button className="btn-primary" onClick={() => void save()} disabled={saving}>
           {saving ? 'Saving…' : 'Finish setup'}
         </button>
       </div>
@@ -480,7 +643,24 @@ function SubjectsStep({ onNext, onBack }: { onNext: () => void; onBack: () => vo
 }
 
 /* ── Step 5: Finish ────────────────────────────────────── */
-function FinishStep({ familyName, onDone }: { familyName: string; onDone: () => void }) {
+function FinishStep({
+  summary,
+  onDone,
+}: {
+  summary: string;
+  onDone: () => Promise<void>;
+}) {
+  const [finishing, setFinishing] = useState(false);
+
+  async function handleDone() {
+    setFinishing(true);
+    try {
+      await onDone();
+    } finally {
+      setFinishing(false);
+    }
+  }
+
   return (
     <div className="flex flex-col items-center gap-6 py-6 text-center">
       <div className="rounded-full bg-sage-100 p-4 text-sage-700">
@@ -489,12 +669,16 @@ function FinishStep({ familyName, onDone }: { familyName: string; onDone: () => 
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">You're all set!</h1>
         <p className="mx-auto mt-3 max-w-md leading-relaxed text-warmgray-600">
-          Your family account is ready with {familyName}. From your dashboard, tap "Add Lesson" to
+          Your family account is ready with {summary}. From your dashboard, tap "Add Lesson" to
           record your first day of learning — it takes less than 30 seconds.
         </p>
       </div>
-      <button className="btn-primary w-full !py-3 sm:w-auto sm:!px-10" onClick={onDone}>
-        Go to my dashboard
+      <button
+        className="btn-primary w-full !py-3 sm:w-auto sm:!px-10"
+        onClick={() => void handleDone()}
+        disabled={finishing}
+      >
+        {finishing ? 'Opening dashboard…' : 'Go to my dashboard'}
       </button>
     </div>
   );
@@ -502,7 +686,16 @@ function FinishStep({ familyName, onDone }: { familyName: string; onDone: () => 
 
 function CheckIcon() {
   return (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="30"
+      height="30"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M20 6 9 17l-5-5" />
     </svg>
   );
