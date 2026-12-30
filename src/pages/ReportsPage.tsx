@@ -102,8 +102,8 @@ export function ReportsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:pt-10">
-      <header className="mb-6">
+    <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:pt-10 print:max-w-none print:p-0">
+      <header className="mb-6 no-print">
         <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
         <p className="mt-1 text-sm text-warmgray-500">
           Build a professional record of what your family has learned.
@@ -111,7 +111,7 @@ export function ReportsPage() {
       </header>
 
       {data.lessons.length === 0 && !loading && (
-        <div className="mb-6">
+        <div className="mb-6 no-print">
           <EmptyState
             icon={FileText}
             title="No records in this period"
@@ -447,9 +447,13 @@ function ReportPreviewModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-charcoal/50 no-print" role="dialog" aria-modal="true">
-      <div className="mx-auto my-6 w-[calc(100%-2rem)] max-w-3xl rounded-3xl bg-surface shadow-sheet">
-        <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-3xl border-b border-warmgray-100 bg-surface px-5 py-4">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-charcoal/50 print:static print:overflow-visible print:bg-white"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="mx-auto my-6 w-[calc(100%-2rem)] max-w-3xl rounded-3xl bg-surface shadow-sheet print:my-0 print:w-full print:max-w-none print:rounded-none print:bg-white print:shadow-none">
+        <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-3xl border-b border-warmgray-100 bg-surface px-5 py-4 no-print">
           <h2 className="text-base font-semibold">Report preview</h2>
           <div className="flex gap-2">
             <button className="btn-secondary !min-h-[38px] !px-3 !text-xs" onClick={onClose}>
@@ -463,14 +467,14 @@ function ReportPreviewModal({
             </button>
           </div>
         </div>
-        <div className="px-5 py-5">
-          <p className="mb-4 rounded-xl bg-sage-50 px-4 py-3 text-xs leading-relaxed text-sage-900">
+        <div className="px-5 py-5 print:p-0">
+          <p className="mb-4 rounded-xl bg-sage-50 px-4 py-3 text-xs leading-relaxed text-sage-900 no-print">
             Tip: "Save as PDF" opens your browser's print dialog — choose "Save as PDF" as the
             destination to download a copy.
           </p>
 
           {/* The printable sheet */}
-          <div className="print-area rounded-2xl border border-warmgray-100 bg-white p-6 sm:p-10">
+          <div className="print-area rounded-2xl border border-warmgray-100 bg-white p-6 sm:p-10 print:rounded-none print:border-0 print:p-0">
             <header className="border-b-2 border-sage-700 pb-4 text-center">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-sage-700">
                 Homeschool Progress Report
