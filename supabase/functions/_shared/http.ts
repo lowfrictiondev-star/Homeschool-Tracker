@@ -24,25 +24,37 @@ export function jsonResponse(body: unknown, status = 200): Response {
 }
 
 export function serviceClient() {
-  return createClient(
-    requiredEnv('SUPABASE_URL'),
-    requiredEnv('SUPABASE_SERVICE_ROLE_KEY'),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const url = requiredEnv('SUPABASE_URL');
+  const serviceKey = requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
+
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+      },
+    },
+  });
 }
 
 export async function authenticatedUser(request: Request) {
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ')) return null;
 
-  const client = createClient(
-    requiredEnv('SUPABASE_URL'),
-    requiredEnv('SUPABASE_ANON_KEY'),
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: authorization } },
+  const url = requiredEnv('SUPABASE_URL');
+  const anonKey = requiredEnv('SUPABASE_ANON_KEY');
+
+  const client = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      headers: {
+        apikey: anonKey,
+        Authorization: authorization,
+      },
     },
-  );
+  });
+
   const { data, error } = await client.auth.getUser();
   if (error) return null;
   return data.user;
