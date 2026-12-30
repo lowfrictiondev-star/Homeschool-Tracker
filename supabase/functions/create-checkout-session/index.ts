@@ -1,4 +1,4 @@
-import { authenticatedUser, corsHeaders, isOptions, jsonResponse, requiredEnv, serviceClient } from '../_shared/http.ts';
+import { authenticatedUser, corsHeaders, isOptions, jsonResponse, serviceClient } from '../_shared/http.ts';
 import { stripeRequest } from '../_shared/stripe.ts';
 
 interface StripePrice {
@@ -9,11 +9,15 @@ interface StripePrice {
   active: boolean;
 }
 
-async function resolvePriceId(): Promise<string> {
+function getEnv(name: string): string | undefined {
   const configured = globalThis as typeof globalThis & {
-    Deno: { env: { get(name: string): string | undefined } },
+    Deno?: { env: { get(key: string): string | undefined } };
   };
-  const existing = configured.Deno.env.get('STRIPE_PRICE_ID');
+  return configured.Deno?.env.get(name);
+}
+
+async function resolvePriceId(): Promise<string> {
+  const existing = getEnv('STRIPE_PRICE_ID');
   if (existing) return existing;
 
   const prices = await stripeRequest<{ data: StripePrice[] }>(
@@ -40,6 +44,7 @@ async function resolvePriceId(): Promise<string> {
     );
     productId = created.id;
   }
+
   const price = await stripeRequest<{ id: string }>(
     'prices',
     'POST',
@@ -54,14 +59,23 @@ async function resolvePriceId(): Promise<string> {
 }
 
 Deno.serve(async (request: Request) => {
-  if (isOptions(request)) return new Response('ok', { headers: { ...corsHeaders, 'Content-Type': 'text/plain' } });
-  if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+  if (isOptions(request)) {
+    return new Response('ok', { headers: { ...corsHeaders, 'Content-Type': 'text/plain' } });
+  }
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
 
   try {
     const user = await authenticatedUser(request);
     if (!user) return jsonResponse({ error: 'Sign in before starting checkout.' }, 401);
 
+    if (!getEnv('STRIPE_SECRET_KEY')) {
+      return jsonResponse({ error: 'Missing STRIPE_SECRET_KEY in Edge Function secrets.' }, 500);
+    }
+
     const service = serviceClient();
+
     const { data: family, error: familyError } = await service
       .from('families')
       .select('id')
@@ -80,9 +94,9 @@ Deno.serve(async (request: Request) => {
 
     const priceId = await resolvePriceId();
     const originFallback = 'https://lowfrictiondev-star-yc0p.bolt.host';
-    const appUrl = (globalThis as typeof globalThis & { Deno: { env: { get(n: string): string | undefined } } })
-      .Deno.env.get('APP_URL') ?? originFallback;
+    const appUrl = getEnv('APP_URL') ?? originFallback;
     const siteUrl = new URL(appUrl);
+
     const params = new URLSearchParams();
     params.set('mode', 'subscription');
     params.set('payment_method_collection', 'always');
@@ -94,6 +108,7 @@ Deno.serve(async (request: Request) => {
     params.set('subscription_data[metadata][supabase_user_id]', user.id);
     params.set('success_url', `${siteUrl.origin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`);
     params.set('cancel_url', `${siteUrl.origin}/?checkout=cancel`);
+
     if (billing?.stripe_customer_id) {
       params.set('customer', billing.stripe_customer_id);
     } else if (user.email) {
@@ -106,21 +121,25 @@ Deno.serve(async (request: Request) => {
       params,
     );
 
-    const { error: saveError } = await service.from('billing_accounts').upsert({
-      user_id: user.id,
-      stripe_customer_id: typeof session.customer === 'string' ? session.customer : billing?.stripe_customer_id ?? null,
-      checkout_session_id: session.id,
-      subscription_status: 'incomplete',
-      checkout_verified: false,
-      payment_method_collected: false,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' });
+    const { error: saveError } = await service.from('billing_accounts').upsert(
+      {
+        user_id: user.id,
+        stripe_customer_id: typeof session.customer === 'string' ? session.customer : billing?.stripe_customer_id ?? null,
+        checkout_session_id: session.id,
+        subscription_status: 'incomplete',
+        checkout_verified: false,
+        payment_method_collected: false,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    );
     if (saveError) throw new Error(`Could not save checkout session: ${saveError.message}`);
 
     if (!session.url) throw new Error('Stripe did not return a checkout URL.');
     return jsonResponse({ url: session.url });
   } catch (error) {
-    console.error('Checkout session creation failed', error);
-    return jsonResponse({ error: 'Could not start secure checkout. Please try again.' }, 500);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('Checkout session creation failed:', message);
+    return jsonResponse({ error: message }, 500);
   }
 });
